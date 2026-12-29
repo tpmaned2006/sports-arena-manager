@@ -1,25 +1,25 @@
-# 🏸 ArenaSync — College Sports Complex Management & Live Slot Portal
+# 🏟️ ArenaSync — Amity University Bengaluru Sports Complex Portal
 
-A real-time web application built to replace the physical paper register at our college/hostel sports complex and eliminate wasted trips when courts or grounds are full.
+A real-time web application built to replace the physical paper register at the **Amity University Bengaluru Sports Complex** and eliminate wasted trips when courts or grounds are full.
 
 ## 🎯 Problem Solved
-Previously, students had to change into sportswear and non-marking shoes and walk to the sports complex only to discover that all 4 badminton courts, the cricket ground, or the table tennis tables were occupied—or run into disputes over who claimed a court first. **ArenaSync** lets students check live court availability from their hostel/campus, reserve a 1-hour same-day slot, invite friends, and log entry/exit times digitally.
+Students often walk to the sports complex only to find all courts occupied—or run into disputes over slot timing and manual register entries. **ArenaSync** lets students check live court availability from anywhere on campus, book a 1-hour same-day slot, invite friends, and log entry/exit times digitally.
 
 ## ✨ Key Features & Business Rules
-- **Unique SEN + Password Authentication:** Students register once with their Name, unique SEN (Student Enrollment Number), and password—preventing anyone from booking extra courts using a friend's SEN.
-- **Live Court & Ground Status:** Real-time cards for **Badminton Courts 1–4**, **Main Cricket Ground**, and **Table Tennis Tables 1–2**, displaying live `Available`, `Reserved`, or `Occupied` status along with current player capacity.
-- **Strict Arena Timings & Monday Holiday Lock:** Supports 1-hour slots during morning (`6:00 AM – 8:30 AM`) and evening (`3:30 PM – 8:30 PM`) sessions, and automatically locks bookings on **Mondays** (weekly holiday).
-- **Same-Day Fair Booking & Anti-Hoarding:** Locks reservations strictly to today's date (preventing unfair advance hoarding) and restricts each SEN to **one active 1-hour session** at a time.
+- **Institutional SEN + Password Authentication:** Students register once with their Full Name, unique college SEN (`A8...`, 12–14 characters), and password—preventing duplicate accounts or SEN spoofing.
+- **Live Status Across All 6 Sports (13 Facilities):** Dedicated sections for **Badminton (4 courts)**, **Table Tennis (2 tables)**, **Tennis (2 courts)**, **Squash (2 courts)**, **Cricket Nets (2 nets)**, and **Main Cricket Ground (1 ground)** with real-time `Available`, `Occupied`, and `Closed` badges.
+- **Operating Hours & Past-Slot Protection:** Enforces complex hours (`6:00 AM – 8:30 AM` & `3:30 PM – 8:30 PM`, closed Mondays), automatically disables past time slots based on the live clock, and includes a **Demo Hours Override** toggle for off-hours evaluation.
+- **Fair Same-Day Booking & Anti-Hoarding:** Restricts each SEN to **one active 1-hour session** at a time and filters facility dropdowns dynamically by the chosen sport.
 - **Squad Invites (Accept / Decline):** Hosts can invite friends by SEN; invited players log in with their own account to accept and join the court squad.
-- **10-Minute No-Show Grace Period:** Reserved slots automatically expire and release the court back to `Available` if the host does not check in at the arena within 10 minutes.
-- **Digital Entry/Exit Register & Staff Override:** Replaces the physical logbook with timestamped check-in/log-out records, plus a PIN-protected (`1234`) Staff Override view for complex attendants.
+- **Digital Entry/Exit Register & Staff Desk:** Replaces the physical logbook with timestamped check-in/log-out records, plus a PIN-protected (`1234`) **Staff Desk** for caretakers to free up courts if players leave early or forget to log out.
 
 ## 🛠️ Tech Stack & Architecture
-- **Frontend:** HTML5, CSS3, Vanilla JavaScript (ES6 Modules) — multi-view interface separated cleanly into `index.html` (UI/layout) and `app.js` (business logic & state).
+- **Frontend:** HTML5, CSS3, Vanilla JavaScript (ES6 Modules) — separated cleanly into `index.html` (responsive layout & collapsible left navigation) and `app.js` (dynamic rendering, validation rules & real-time state).
 - **Real-Time Cloud Database:** Firebase Firestore (`onSnapshot` real-time listeners so court updates sync instantly across all devices).
 - **Hosting:** GitHub Pages.
 
 ## 🚀 How to Run & Test
-1. Open the **Live Project URL** on GitHub Pages (or serve `index.html` via a local web server such as VS Code Live Server, since ES6 modules require HTTP/HTTPS).
-2. Click **Register SEN** to create a student account, explore live court availability, and reserve a 1-hour slot.
-3. Open an Incognito window with a second registered SEN to test **Squad Invites** and real-time court status updates.
+1. Open the **Live Project URL** on GitHub Pages.
+2. Click **Register** to create a student account using a valid `A8...` SEN format (e.g., `A866132524022`).
+3. If testing outside complex operating hours, check **Demo Hours Override** at the top to unlock facilities and book a 1-hour slot.
+4. Open an Incognito window with a second registered SEN to test **Squad Invites** and real-time court status updates.
