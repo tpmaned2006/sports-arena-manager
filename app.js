@@ -744,6 +744,16 @@ window.joinOpenCourt = async (docId) => {
     return;
   }
 
+  const sameSportToday = todayBookings.some(b => {
+    const bFac = FACILITIES.find(f => f.id === b.facilityId);
+    const isMyBooking = b.hostSen === currentUser.sen || (b.acceptedSquad || new Array()).some(p => p.sen === currentUser.sen);
+    return b.status === "ACTIVE" && isMyBooking && bFac && facObj && bFac.sport === facObj.sport;
+  });
+  if (sameSportToday) {
+    alert(`Blocked: Your SEN (${currentUser.sen}) already has a ${facObj.sport.toUpperCase()} session today.`);
+    return;
+  }
+
   squadList.push({ name: currentUser.name, sen: currentUser.sen });
   await updateDoc(doc(db, "arena_bookings_final", docId), { acceptedSquad: squadList });
 };
@@ -753,6 +763,7 @@ window.handleInviteResponse = async (docId, accept) => {
   if (!booking) return;
 
   if (accept) {
+    const facObj = FACILITIES.find(f => f.id === booking.facilityId);
     const squadList = booking.acceptedSquad || new Array();
     const sameSlotConflict = todayBookings.some(b =>
       b.status === "ACTIVE" &&
@@ -763,6 +774,17 @@ window.handleInviteResponse = async (docId, accept) => {
       alert(`Blocked: Your SEN (${currentUser.sen}) already has a booking during ${booking.slot}.`);
       return;
     }
+
+    const sameSportToday = todayBookings.some(b => {
+      const bFac = FACILITIES.find(f => f.id === b.facilityId);
+      const isMyBooking = b.hostSen === currentUser.sen || (b.acceptedSquad || new Array()).some(p => p.sen === currentUser.sen);
+      return b.status === "ACTIVE" && isMyBooking && bFac && facObj && bFac.sport === facObj.sport;
+    });
+    if (sameSportToday) {
+      alert(`Blocked: Your SEN (${currentUser.sen}) already has a ${facObj.sport.toUpperCase()} session today.`);
+      return;
+    }
+
     squadList.push({ name: currentUser.name, sen: currentUser.sen });
     await updateDoc(doc(db, "arena_bookings_final", docId), { acceptedSquad: squadList });
   } else {
