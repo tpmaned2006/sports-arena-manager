@@ -54,7 +54,7 @@ document.getElementById("root").innerHTML = `
       <div class="auth-banner">
         <img src="./logo.png" alt="Logo" style="width:52px; height:52px; object-fit:contain; background:#fff; border-radius:8px; padding:3px;" onerror="this.style.display='none'" />
         <div>
-          <div class="dept-tag">Department of Physical Education & Sports</div>
+          <div class="dept-tag">Amity University Bengaluru • Sports</div>
           <h1>ArenaSync Portal</h1>
         </div>
       </div>
@@ -103,28 +103,28 @@ document.getElementById("root").innerHTML = `
     <aside class="sidebar" id="sidebar">
       <div>
         <div class="sidebar-top">
-          <div style="display:flex; align-items:center; gap:10px;">
+          <div class="hide-collapsed" style="display:flex; align-items:center; gap:10px;">
             <img src="./logo.png" alt="Logo" style="width:38px; height:38px; object-fit:contain; background:#fff; border-radius:6px; padding:2px;" onerror="this.style.display='none'" />
             <div>
               <div style="font-weight:800; font-size:1.05rem; color:#fff;">ArenaSync</div>
-              <div style="font-size:0.68rem; color:#f5b800; font-weight:600;">Dept. of Physical Education</div>
+              <div style="font-size:0.68rem; color:#f5b800; font-weight:600;">Amity Bengaluru Sports</div>
             </div>
           </div>
-          <button type="button" class="hamburger-btn" id="btn-close-sidebar" style="font-size:0.95rem;">☰</button>
+          <button type="button" class="hamburger-btn" id="btn-close-sidebar" title="Toggle Menu" style="font-size:1rem;">☰</button>
         </div>
         <div class="nav-stack">
-          <button class="nav-btn active" data-target="view-courts">🏟️ Court Status</button>
-          <button class="nav-btn" data-target="view-book">⚡ Book a Slot</button>
+          <button class="nav-btn active" data-target="view-courts"><span>🏟️ <span class="hide-collapsed">Court Status</span></span></button>
+          <button class="nav-btn" data-target="view-book"><span>⚡ <span class="hide-collapsed">Book a Slot</span></span></button>
           <button class="nav-btn" data-target="view-register">
-            <span>📋 Squad & Logs</span>
+            <span>📋 <span class="hide-collapsed">Squad & Logs</span></span>
             <span id="invite-pill" class="pill-count hidden">0</span>
           </button>
-          <button class="nav-btn" data-target="view-staff">🛡️ Staff Desk</button>
+          <button class="nav-btn" data-target="view-staff"><span>🛡️ <span class="hide-collapsed">Staff Desk</span></span></button>
         </div>
       </div>
 
       <div style="border-top:1px solid #1e3a5f; padding-top:14px;">
-        <div id="nav-user-label" style="font-size:0.84rem; color:#cbd5e1; margin-bottom:10px; font-weight:600;">Student</div>
+        <div id="nav-user-label" class="hide-collapsed" style="font-size:0.84rem; color:#cbd5e1; margin-bottom:10px; font-weight:600;">Student</div>
         <button id="btn-logout" class="btn btn-sm" style="width:100%; background:#b91c1c;">Logout</button>
       </div>
     </aside>
@@ -252,17 +252,20 @@ function filterFacilitiesBySport(selectedSport, preselectFacId = "") {
 
 function populateAvailableSlots() {
   const slotSelect = document.getElementById("book-slot");
+  const currentVal = slotSelect.value;
   slotSelect.innerHTML = `<option value="">Select Time Slot...</option>`;
+  const override = document.getElementById("demo-override").checked;
   const now = new Date();
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
   SLOTS.forEach(s => {
     const slotEndMinutes = s.endHour * 60 + s.endMin;
-    const isPast = currentMinutes >= slotEndMinutes;
+    const isPast = !override && (currentMinutes >= slotEndMinutes);
     const opt = document.createElement("option");
     opt.value = s.label;
     opt.textContent = isPast ? `${s.label} — Passed` : s.label;
     opt.disabled = isPast;
+    if (s.label === currentVal && !isPast) opt.selected = true;
     slotSelect.appendChild(opt);
   });
 }
@@ -276,13 +279,29 @@ document.getElementById("tab-register").onclick = () => toggleAuthMode("register
 document.getElementById("btn-login").onclick = handleLogin;
 document.getElementById("btn-register").onclick = handleRegister;
 document.getElementById("btn-logout").onclick = logoutUser;
-document.getElementById("demo-override").onchange = () => { checkHoursState(); renderAll(); };
+
+document.getElementById("demo-override").onchange = () => {
+  checkHoursState();
+  populateAvailableSlots();
+  renderAll();
+};
+
 document.getElementById("btn-book-submit").onclick = handleBookingSubmit;
 document.getElementById("btn-staff-unlock").onclick = unlockStaffPanel;
 document.getElementById("btn-staff-lock").onclick = lockStaffPanel;
 
-document.getElementById("btn-hamburger").onclick = () => document.getElementById("sidebar").classList.add("open");
-document.getElementById("btn-close-sidebar").onclick = () => document.getElementById("sidebar").classList.toggle("open");
+document.getElementById("btn-hamburger").onclick = () => {
+  document.getElementById("sidebar").classList.add("open");
+};
+
+document.getElementById("btn-close-sidebar").onclick = () => {
+  const sb = document.getElementById("sidebar");
+  if (window.innerWidth <= 820) {
+    sb.classList.remove("open");
+  } else {
+    sb.classList.toggle("collapsed");
+  }
+};
 
 document.querySelectorAll(".nav-btn").forEach(btn => {
   btn.onclick = () => {
@@ -581,11 +600,190 @@ function renderStaffPanel() {
   `).join("");
 }
 
+function startLiveListener() {
+  const q = query(bookingsRef, where("date", "==", todayStr));
+  onSnapshot(q, (snapshot) => {
+    todayBookings = snapshot.docs.map(d => ({ docId: d.id, ...d.data() }));
+    todayBookings.sort((a, b) => b.createdAt - a.createdAt);
+    renderAll();
+  });
+}
+
+function renderAll() {
+  renderSportSections();
+  renderInvitesAndRegister();
+  renderStaffPanel();
+}
+
+function renderSportSections() {
+  let busyCount = 0;
+  const closedNow = isArenaClosedNow();
+
+  const sportGrids = {
+    badminton: document.getElementById("grid-badminton"),
+    tt: document.getElementById("grid-tt"),
+    tennis: document.getElementById("grid-tennis"),
+    squash: document.getElementById("grid-squash"),
+    nets: document.getElementById("grid-nets"),
+    cricket: document.getElementById("grid-cricket")
+  };
+
+  Object.values(sportGrids).forEach(el => (el.innerHTML = ""));
+
+  FACILITIES.forEach(fac => {
+    const active = todayBookings.find(b => b.facilityId === fac.id && b.status === "ACTIVE");
+    const isBusy = Boolean(active);
+    if (isBusy) busyCount++;
+
+    const squad = active && active.acceptedSquad ? active.acceptedSquad : new Array();
+    const totalPlayers = isBusy ? (1 + squad.length) : 0;
+
+    let cardClass = "court-card";
+    let badgeClass = "status-badge free";
+    let badgeText = "Available";
+
+    if (isBusy) {
+      cardClass += " occupied";
+      badgeClass = "status-badge busy";
+      badgeText = "Occupied";
+    } else if (closedNow) {
+      cardClass += " closed-card";
+      badgeClass = "status-badge closed";
+      badgeText = "Closed";
+    }
+
+    const cardHtml = `
+      <div class="${cardClass}">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
+            <h4 style="margin:0; font-size:1.02rem;">${fac.name}</h4>
+            <span class="${badgeClass}">${badgeText}</span>
+          </div>
+          <div style="font-size:0.78rem; font-weight:700; color:#334155; margin-bottom:8px;">
+            Players: ${totalPlayers} / ${fac.maxPlayers} ${isBusy && totalPlayers < fac.maxPlayers ? '• Open to Join' : ''}
+          </div>
+          <div style="font-size:0.85rem; color:#334155; line-height:1.45; margin-bottom:12px;">
+            ${isBusy ? `
+              <strong>Host:</strong> ${active.hostName} (${active.hostSen})<br>
+              <strong>Slot:</strong> ${active.slot}<br>
+              <strong>Checked In:</strong> ${active.loginTime}<br>
+              <strong>Squad:</strong> <span class="squad-tag">${active.hostSen}</span>
+              ${squad.map(p => `<span class="squad-tag">${p.sen}</span>`).join("")}
+            ` : (closedNow
+              ? `Closed now. Reopens at 6:00 AM / 3:30 PM.`
+              : `Available for 1-hour slot booking today.`)}
+          </div>
+        </div>
+        ${!isBusy && !closedNow
+          ? `<button class="btn btn-sm" onclick="quickSelectCourt('${fac.sport}', '${fac.id}')">Book 1-Hr Slot</button>`
+          : ``}
+      </div>
+    `;
+
+    if (sportGrids[fac.sport]) {
+      sportGrids[fac.sport].innerHTML += cardHtml;
+    }
+  });
+
+  document.getElementById("insight-occupancy").textContent = `${busyCount} / ${FACILITIES.length} Facilities Occupied`;
+  const statusEl = document.getElementById("insight-crowd");
+  if (closedNow) {
+    statusEl.textContent = isMonday ? "Closed (Monday Holiday)" : "Closed (Off-Hours)";
+    statusEl.style.color = "#f5b800";
+  } else if (busyCount <= 4) {
+    statusEl.textContent = "Open — Courts Available";
+    statusEl.style.color = "#4ade80";
+  } else if (busyCount <= 9) {
+    statusEl.textContent = "Open — Moderate Crowd";
+    statusEl.style.color = "#facc15";
+  } else {
+    statusEl.textContent = "Open — Peak Rush Hour";
+    statusEl.style.color = "#f87171";
+  }
+}
+
+function renderInvitesAndRegister() {
+  if (!currentUser) return;
+
+  const myInvites = todayBookings.filter(b =>
+    b.status === "ACTIVE" &&
+    (b.invitedSens || new Array()).includes(currentUser.sen) &&
+    !(b.acceptedSquad || new Array()).some(p => p.sen === currentUser.sen) &&
+    !(b.declinedSens || new Array()).includes(currentUser.sen)
+  );
+
+  const pill = document.getElementById("invite-pill");
+  pill.textContent = myInvites.length;
+  pill.classList.toggle("hidden", myInvites.length === 0);
+
+  document.getElementById("invites-container").innerHTML = myInvites.map(inv => `
+    <div class="invite-card">
+      <div>
+        <strong>Squad Invite from ${inv.hostName} (${inv.hostSen})</strong><br>
+        <span style="font-size:0.88rem;">Facility: <strong>${inv.facilityName}</strong> | Slot: <strong>${inv.slot}</strong></span>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-sm" style="background:#15803d;" onclick="handleInviteResponse('${inv.docId}', true)">Accept & Join</button>
+        <button class="btn btn-sm" style="background:#64748b;" onclick="handleInviteResponse('${inv.docId}', false)">Decline</button>
+      </div>
+    </div>
+  `).join("");
+
+  const regList = document.getElementById("register-list");
+  const headerHtml = `<div class="reg-row reg-head"><div>Host & Squad</div><div>Facility</div><div>1-Hr Slot</div><div>Log-In</div><div>Log-Out / Action</div></div>`;
+  if (todayBookings.length === 0) {
+    regList.innerHTML = headerHtml + `<div style="padding:16px; text-align:center; color:#64748b;">No entries recorded today yet.</div>`;
+    return;
+  }
+
+  regList.innerHTML = headerHtml + todayBookings.map(b => {
+    const squadNames = (b.acceptedSquad || new Array()).map(p => `${p.name} (${p.sen})`).join(", ");
+    const isParticipant = b.hostSen === currentUser.sen || (b.acceptedSquad || new Array()).some(p => p.sen === currentUser.sen);
+
+    let actionHtml = "";
+    if (b.status === "ACTIVE") {
+      actionHtml = isParticipant
+        ? `<button class="btn btn-sm" style="background:#b91c1c;" onclick="handleCheckout('${b.docId}')">Log Out & Free</button>`
+        : `<span style="color:#1d4ed8; font-weight:700;">Playing Now</span>`;
+    } else {
+      actionHtml = `<span style="color:#15803d; font-weight:700;">Out: ${b.logoutTime}</span>`;
+    }
+
+    return `
+      <div class="reg-row">
+        <div><strong>${b.hostName}</strong> (${b.hostSen})${squadNames ? `<br><small style="color:#1d4ed8;">+ Squad: ${squadNames}</small>` : ""}</div>
+        <div>${b.facilityName}</div>
+        <div>${b.slot}</div>
+        <div>${b.loginTime}</div>
+        <div>${actionHtml}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderStaffPanel() {
+  const staffList = document.getElementById("staff-list");
+  const activeList = todayBookings.filter(b => b.status === "ACTIVE");
+  if (activeList.length === 0) {
+    staffList.innerHTML = `<div style="padding:16px; text-align:center; color:#64748b;">All courts are currently free.</div>`;
+    return;
+  }
+  staffList.innerHTML = activeList.map(b => `
+    <div class="reg-row">
+      <div><strong>${b.facilityName}</strong></div>
+      <div>${b.hostName} (${b.hostSen})</div>
+      <div>${b.slot}</div>
+      <div><button class="btn btn-sm" style="background:#b91c1c;" onclick="handleCheckout('${b.docId}')">Force Free</button></div>
+    </div>
+  `).join("");
+}
+
 async function handleBookingSubmit() {
   const msg = document.getElementById("book-msg");
   msg.className = "msg-box";
   msg.textContent = "";
 
+  const override = document.getElementById("demo-override").checked;
   if (isArenaClosedNow()) {
     msg.classList.add("msg-error");
     msg.textContent = "Blocked: Arena is currently closed.";
@@ -597,9 +795,19 @@ async function handleBookingSubmit() {
   const slotLabel = document.getElementById("book-slot").value;
   const rawInvites = document.getElementById("book-invites").value;
 
-  if (!sport || !facilityId || !slotLabel) {
+  if (!sport) {
     msg.classList.add("msg-error");
-    msg.textContent = "Please select a Sport, Facility, and Time Slot.";
+    msg.textContent = "Please select a Sport.";
+    return;
+  }
+  if (!facilityId) {
+    msg.classList.add("msg-error");
+    msg.textContent = "Please select a Facility.";
+    return;
+  }
+  if (!slotLabel) {
+    msg.classList.add("msg-error");
+    msg.textContent = "Please select an available Time Slot.";
     return;
   }
 
@@ -608,7 +816,7 @@ async function handleBookingSubmit() {
   const slotObj = SLOTS.find(s => s.label === slotLabel);
   const now = new Date();
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  if (slotObj && currentMinutes >= (slotObj.endHour * 60 + slotObj.endMin)) {
+  if (!override && slotObj && currentMinutes >= (slotObj.endHour * 60 + slotObj.endMin)) {
     msg.classList.add("msg-error");
     msg.textContent = `Blocked: ${slotLabel} has already passed.`;
     populateAvailableSlots();
