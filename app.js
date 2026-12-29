@@ -661,6 +661,7 @@ async function handleBookingSubmit() {
     return;
   }
 
+    // 1. Block overlapping bookings in the exact same time slot
   const sameSlotConflict = todayBookings.some(b =>
     b.status === "ACTIVE" &&
     b.slot === slotLabel &&
@@ -671,6 +672,19 @@ async function handleBookingSubmit() {
     msg.textContent = `Blocked: Your SEN (${currentUser.sen}) already has a booking during ${slotLabel}. Pick a different time slot.`;
     return;
   }
+
+  // 2. Block booking the same sport twice in one day (even in a different time slot)
+  const sameSportToday = todayBookings.some(b => {
+    const bFac = FACILITIES.find(f => f.id === b.facilityId);
+    const isMyBooking = b.hostSen === currentUser.sen || (b.acceptedSquad || new Array()).some(p => p.sen === currentUser.sen);
+    return b.status === "ACTIVE" && isMyBooking && bFac && bFac.sport === sport;
+  });
+  if (sameSportToday) {
+    msg.classList.add("msg-error");
+    msg.textContent = `Blocked: Your SEN (${currentUser.sen}) already has a ${sport.toUpperCase()} booking today. You can only book 1 slot per sport per day.`;
+    return;
+  }
+
 
   const courtBusy = todayBookings.some(b => b.facilityId === facilityId && b.status === "ACTIVE");
   if (courtBusy) {
