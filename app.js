@@ -454,24 +454,42 @@ function renderSportSections() {
 
   FACILITIES.forEach(fac => {
     const active = todayBookings.find(b => b.facilityId === fac.id && b.status === "ACTIVE");
-    const isBusy = Boolean(active);
-    if (isBusy) busyCount++;
+    const isActive = Boolean(active);
+    if (isActive) busyCount++;
 
     const squad = active && active.acceptedSquad ? active.acceptedSquad : new Array();
-    const totalPlayers = isBusy ? (1 + squad.length) : 0;
+    const totalPlayers = isActive ? (1 + squad.length) : 0;
+    const spotsLeft = fac.maxPlayers - totalPlayers;
+    const isFull = isActive && spotsLeft <= 0;
+    const isPartial = isActive && spotsLeft > 0;
+
+    const alreadyInThisSession = isActive && (
+      active.hostSen === currentUser.sen || squad.some(p => p.sen === currentUser.sen)
+    );
 
     let cardClass = "court-card";
     let badgeClass = "status-badge free";
     let badgeText = "Available";
 
-    if (isBusy) {
+    if (isFull) {
       cardClass += " occupied";
       badgeClass = "status-badge busy";
-      badgeText = "Occupied";
+      badgeText = "Full";
+    } else if (isPartial) {
+      cardClass += " partial";
+      badgeClass = "status-badge partial";
+      badgeText = "Open to Join";
     } else if (closedNow) {
       cardClass += " closed-card";
       badgeClass = "status-badge closed";
       badgeText = "Closed";
+    }
+
+    let actionBtnHtml = "";
+    if (!isActive && !closedNow) {
+      actionBtnHtml = `<button class="btn btn-sm" onclick="quickSelectCourt('${fac.sport}', '${fac.id}')">Book 1-Hr Slot</button>`;
+    } else if (isPartial && !closedNow && !alreadyInThisSession) {
+      actionBtnHtml = `<button class="btn btn-sm" style="background:#d97706;" onclick="joinOpenCourt('${active.docId}')">Join Squad (${spotsLeft} left)</button>`;
     }
 
     const cardHtml = `
@@ -482,10 +500,10 @@ function renderSportSections() {
             <span class="${badgeClass}">${badgeText}</span>
           </div>
           <div style="font-size:0.78rem; font-weight:700; color:#334155; margin-bottom:8px;">
-            Players: ${totalPlayers} / ${fac.maxPlayers} ${isBusy && totalPlayers < fac.maxPlayers ? '• Open to Join' : ''}
+            Players: ${totalPlayers} / ${fac.maxPlayers} ${isPartial ? `• ${spotsLeft} spot${spotsLeft > 1 ? 's' : ''} left` : ''}
           </div>
           <div style="font-size:0.85rem; color:#334155; line-height:1.45; margin-bottom:12px;">
-            ${isBusy ? `
+            ${isActive ? `
               <strong>Host:</strong> ${active.hostName} (${active.hostSen})<br>
               <strong>Slot:</strong> ${active.slot}<br>
               <strong>Checked In:</strong> ${active.loginTime}<br>
@@ -496,9 +514,7 @@ function renderSportSections() {
               : `Available for 1-hour slot booking today.`)}
           </div>
         </div>
-        ${!isBusy && !closedNow
-          ? `<button class="btn btn-sm" onclick="quickSelectCourt('${fac.sport}', '${fac.id}')">Book 1-Hr Slot</button>`
-          : ``}
+        ${actionBtnHtml}
       </div>
     `;
 
@@ -507,7 +523,7 @@ function renderSportSections() {
     }
   });
 
-  document.getElementById("insight-occupancy").textContent = `${busyCount} / ${FACILITIES.length} Facilities Occupied`;
+  document.getElementById("insight-occupancy").textContent = `${busyCount} / ${FACILITIES.length} Facilities In Use`;
   const statusEl = document.getElementById("insight-crowd");
   if (closedNow) {
     statusEl.textContent = isMonday ? "Closed (Monday Holiday)" : "Closed (Off-Hours)";
@@ -645,19 +661,22 @@ async function handleBookingSubmit() {
     return;
   }
 
-  const alreadyActive = todayBookings.some(b =>
-    b.status === "ACTIVE" && (b.hostSen === currentUser.sen || (b.acceptedSquad || new Array()).some(p => p.sen === currentUser.sen))
+  // Only block if this SEN already has an active session in the EXACT SAME time slot
+  const sameSlotConflict = todayBookings.some(b =>
+    b.status === "ACTIVE" &&
+    b.slot === slotLabel &&
+    (b.hostSen === currentUser.sen || (b.acceptedSquad || new Array()).some(p => p.sen === currentUser.sen))
   );
-  if (alreadyActive) {
+  if (sameSlotConflict) {
     msg.classList.add("msg-error");
-    msg.textContent = `Blocked: Your SEN (${currentUser.sen}) already has an active 1-hr slot today.`;
+    msg.textContent = `Blocked: Your SEN (${currentUser.sen}) already has a booking during ${slotLabel}. Pick a different time slot.`;
     return;
   }
 
   const courtBusy = todayBookings.some(b => b.facilityId === facilityId && b.status === "ACTIVE");
   if (courtBusy) {
     msg.classList.add("msg-error");
-    msg.textContent = `Blocked: ${facObj.name} is currently occupied.`;
+    msg.textContent = `Blocked: ${facObj.name} already has an active session.`;
     return;
   }
 
@@ -667,73 +686,5 @@ async function handleBookingSubmit() {
     .filter(s => s && s !== currentUser.sen);
 
   const loginTime = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-
-  await addDoc(bookingsRef, {
-    hostName: currentUser.name,
-    hostSen: currentUser.sen,
-    facilityId,
-    facilityName: facObj.name,
-    date: todayStr,
-    slot: slotLabel,
-    invitedSens,
-    acceptedSquad: new Array(),
-    declinedSens: new Array(),
-    loginTime,
-    logoutTime: "",
-    status: "ACTIVE",
-    createdAt: Date.now()
-  });
-
-  document.getElementById("book-invites").value = "";
-  msg.classList.add("msg-success");
-  msg.textContent = "Confirmed! Court status updated live & squad invites sent.";
-  setTimeout(() => switchView("view-courts"), 900);
-}
-
-window.handleInviteResponse = async (docId, accept) => {
-  const booking = todayBookings.find(b => b.docId === docId);
-  if (!booking) return;
-
-  if (accept) {
-    const squadList = booking.acceptedSquad || new Array();
-    const alreadyInGame = todayBookings.some(b =>
-      b.status === "ACTIVE" && (b.hostSen === currentUser.sen || (b.acceptedSquad || new Array()).some(p => p.sen === currentUser.sen))
-    );
-    if (alreadyInGame) {
-      alert(`Blocked: Your SEN (${currentUser.sen}) is already in another active session today.`);
-      return;
-    }
-    squadList.push({ name: currentUser.name, sen: currentUser.sen });
-    await updateDoc(doc(db, "arena_bookings_final", docId), { acceptedSquad: squadList });
-  } else {
-    const declinedList = booking.declinedSens || new Array();
-    declinedList.push(currentUser.sen);
-    await updateDoc(doc(db, "arena_bookings_final", docId), { declinedSens: declinedList });
-  }
-};
-
-window.handleCheckout = async (docId) => {
-  const logoutTime = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-  await updateDoc(doc(db, "arena_bookings_final", docId), { status: "COMPLETED", logoutTime });
-};
-
-function unlockStaffPanel() {
-  const pin = document.getElementById("staff-pin-input").value;
-  const msg = document.getElementById("staff-msg");
-  if (pin === "1234") {
-    msg.textContent = "";
-    document.getElementById("staff-lock-box").classList.add("hidden");
-    document.getElementById("staff-panel-box").classList.remove("hidden");
-  } else {
-    msg.className = "msg-box msg-error";
-    msg.textContent = "Invalid Staff PIN (Demo: 1234).";
-  }
-}
-
-function lockStaffPanel() {
-  document.getElementById("staff-pin-input").value = "";
-  document.getElementById("staff-lock-box").classList.remove("hidden");
-  document.getElementById("staff-panel-box").classList.add("hidden");
-}
 
 enterPortal();
